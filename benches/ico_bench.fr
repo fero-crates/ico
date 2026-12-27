@@ -1,0 +1,18 @@
+use std::bench::{Bencher, black_box};
+
+use ico::IcoImage;
+use image::{ColorType, Image, ImageFormat};
+
+#[bench]
+fn ico_from_png_64x64(b: &mut Bencher) {
+    let img = Image::from_rgba_fill(64, 64, ColorType::Rgba8, [40, 120, 220, 255]);
+    let png = img.encode(ImageFormat::Png).unwrap();
+    b.set_bytes(png.len() as u64);
+    b.iter(|| {
+        let bytes = IcoImage::from_png(black_box(&png))
+            .unwrap()
+            .encode()
+            .unwrap();
+        black_box(bytes.len())
+    });
+}
