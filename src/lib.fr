@@ -22,7 +22,7 @@
 #![deny(missing_docs)]
 
 use errors::Error;
-use image::{FilterType, Image, ImageFormat};
+use image::{ColorType, FilterType, Image, ImageFormat};
 
 /// Error returned while reading or writing a Windows `.ico` container.
 #[derive(Debug, Error)]
@@ -70,18 +70,14 @@ impl IcoImage {
 
     /// Decodes a source PNG image and generates standard multi-resolution frames
     /// (`16`, `32`, `48`, and `256` px).
+    /// A picture that is not square gets transparent borders.
     pub fn from_png(png_bytes: &[u8]) -> Result<IcoImage> {
         let src = Image::from_memory(png_bytes)
             .map_err(|e| IcoError::InvalidPng(format!("failed to decode PNG: {e}")))?;
         let sizes: [u32; 4] = [16, 32, 48, 256];
         let mut entries = Vec::with_capacity(sizes.len());
         for &sz in &sizes {
-            let img = if src.width() == sz && src.height() == sz {
-                src.clone()
-            } else {
-                src.resize(sz, sz, FilterType::CatmullRom)
-            };
-            let encoded = img
+            let encoded = fit_square(&src, sz)
                 .encode(ImageFormat::Png)
                 .map_err(|e| IcoError::Format(format!("failed to encode PNG frame: {e}")))?;
             entries.push(IcoEntry {
@@ -188,10 +184,28 @@ impl IcoImage {
     }
 }
 
+/// Scales a picture to a square of `size` pixels. One that is not square keeps its shape, with
+/// transparent borders.
+fn fit_square(src: &Image, size: u32) -> Image {
+    let (w, h) = src.dimensions();
+    let long = w.max(h).max(1) as u64;
+    let scaled = |v: u32| ((v as u64 * size as u64 + long / 2) / long).max(1) as u32;
+    let (fw, fh) = (scaled(w), scaled(h));
+    let img = if (w, h) == (fw, fh) {
+        src.clone()
+    } else {
+        src.resize(fw, fh, FilterType::CatmullRom)
+    };
+    if fw == fh {
+        return img;
+    }
+    let mut square = Image::new(size, size, ColorType::Rgba8);
+    square.overlay(&img, ((size - fw) / 2) as i32, ((size - fh) / 2) as i32);
+    square
+}
+
 #[cfg(test)]
 mod tests {
-    use image::ColorType;
-
     use super::*;
 
     #[test]
@@ -204,5 +218,17 @@ mod tests {
         assert_eq!(parsed.entries()[0].width, 16);
         assert_eq!(parsed.entries()[3].width, 256);
         assert_eq!(&parsed.entries()[0].data[0..4], &[137, 80, 78, 71]);
+    }
+
+    #[test]
+    fn a_wide_picture_keeps_its_shape() {
+        let img = Image::from_rgba_fill(64, 32, ColorType::Rgb8, [10, 200, 150, 255]);
+        let png = img.encode(ImageFormat::Png).unwrap();
+        let icon = IcoImage::from_png(&png).unwrap();
+        let small = Image::from_memory(&icon.entries()[0].data).unwrap();
+        assert_eq!(small.dimensions(), (16, 16));
+        assert_eq!(small.get_pixel_rgba(8, 2), [0, 0, 0, 0]);
+        assert_eq!(small.get_pixel_rgba(8, 8), [10, 200, 150, 255]);
+        assert_eq!(small.get_pixel_rgba(8, 13), [0, 0, 0, 0]);
     }
 }
