@@ -1,6 +1,6 @@
 [package]
 name = "ico"
-version = "0.1.0"
+version = "0.1.1"
 description = "Pure-Fero Windows .ico icon container reader and writer (PNG-in-ICO multi-resolution support)"
 license = "MIT"
 repository = "https://github.com/fero-crates/ico"
@@ -9,5 +9,5 @@ categories = ["graphics", "encoding", "os"]
 keywords = ["ico", "icon", "windows", "png", "image"]
 
 [dependencies]
-errors = "0.1"
-image = { version = "0.3.2", default-features = false, features = ["png"] }
+errors = "0.1.1"
+image = { version = "0.3.3", default-features = false, features = ["png"] }
